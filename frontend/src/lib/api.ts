@@ -1,5 +1,6 @@
 // One place for every call to the MergeLens API.
 // Paths are relative ("/api/..."), so the same code works behind the Vite proxy and Vercel.
+
 export class ApiError extends Error {
   readonly status: number
 

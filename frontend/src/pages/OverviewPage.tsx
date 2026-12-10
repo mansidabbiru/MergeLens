@@ -3,9 +3,9 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 const stats = [
-  { label: 'Pull requests analyzed', value: '-' },
-  { label: 'Average risk score', value: '-' },
-  { label: 'High or critical', value: '-' },
+  { label: 'Pull requests analyzed', value: '—' },
+  { label: 'Average risk score', value: '—' },
+  { label: 'High or critical', value: '—' },
 ]
 
 export function OverviewPage() {

@@ -23,7 +23,7 @@ export function ApiStatus() {
     }
   }, [])
 
-  if (state.kind === 'loading') return <Badge variant="outline">Checking API...</Badge>
+  if (state.kind === 'loading') return <Badge variant="outline">Checking API…</Badge>
   if (state.kind === 'error') return <Badge variant="destructive">API unreachable</Badge>
   return (
     <Badge variant="secondary">

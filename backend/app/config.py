@@ -10,8 +10,11 @@ class Settings(BaseSettings):
 
     app_name: str = "MergeLens"
     environment: str = "development"
-    database_url: str = "postgresql+psycopg://mergelens:mergelens@localhost:5432/mergelens"
     frontend_url: str = "http://localhost:5173"
+
+    # Database. SQLAlchemy URL format: dialect+driver://user:password@host:port/database
+    database_url: str = "postgresql+psycopg://mergelens:mergelens@localhost:5432/mergelens"
+    sql_echo: bool = False  # True prints every SQL statement: handy when debugging queries
 
 
 @lru_cache
