@@ -9,7 +9,8 @@ type State =
   | { kind: 'error' }
 
 // Day 1 proof that the frontend can reach the backend through the /api proxy.
-// From Day 4 this kind of fetching moves to TanStack Query.
+// New pages use TanStack Query instead (see hooks/useRepositories.ts); this one stays as
+// the plain-React example.
 export function ApiStatus() {
   const [state, setState] = useState<State>({ kind: 'loading' })
 
