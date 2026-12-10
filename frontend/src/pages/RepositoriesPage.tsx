@@ -7,9 +7,9 @@ export function RepositoriesPage() {
       <PageHeader
         title="Repositories"
         description="Repositories where the MergeLens GitHub App is installed."
-        actions={<Button disabled>Connect GitHub</Button>}
+        actions={<Button disabled>Install on more repositories</Button>}
       />
-      <p className="text-muted-foreground text-sm">GitHub login arrives on Day 3.</p>
+      <p className="text-muted-foreground text-sm">Your repositories arrive on Day 4.</p>
     </>
   )
 }
