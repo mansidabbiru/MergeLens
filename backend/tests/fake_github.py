@@ -54,6 +54,7 @@ class FakeGitHub:
         self.revoked = False
         self.rate_limited = False
         self.requests: list[httpx2.Request] = []
+        self.tarball = b""  # what codeload.github.com serves for any commit
         self.repos = [
             make_repo(501, "mergelens-demo"),
             make_repo(502, "MergeLens"),
@@ -98,6 +99,8 @@ class FakeGitHub:
             if form["code"] != "good-code" or challenge != self.expected_challenge:
                 return httpx2.Response(200, json={"error": "bad_verification_code"})
             return httpx2.Response(200, json=self._tokens())
+        if request.url.host == "codeload.github.com":
+            return httpx2.Response(200, content=self.tarball)
         return self._api(request)
 
     def _api(self, request: httpx2.Request) -> httpx2.Response:
@@ -125,6 +128,11 @@ class FakeGitHub:
             return httpx2.Response(
                 200, json={**pr, "additions": 40, "deletions": 3, "changed_files": 2}
             )
+        if path.startswith("/repos/octo-mansi/mergelens-demo/tarball/"):
+            # Like GitHub: a redirect to a short-lived download URL on another host.
+            sha = path.rsplit("/", 1)[1]
+            location = f"https://codeload.github.com/octo-mansi/mergelens-demo/legacy.tar.gz/{sha}"
+            return httpx2.Response(302, headers={"Location": location})
         if path.startswith("/repos/") and path.endswith("/pulls"):
             return self._page(request, [])
         return httpx2.Response(404, json={"message": "Not Found"})
