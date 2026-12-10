@@ -1,7 +1,9 @@
 import { Route, Routes } from 'react-router'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { RequireAuth } from '@/components/RequireAuth'
 import { HistoryPage } from '@/pages/HistoryPage'
+import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OverviewPage } from '@/pages/OverviewPage'
 import { RepositoriesPage } from '@/pages/RepositoriesPage'
@@ -9,11 +11,14 @@ import { RepositoriesPage } from '@/pages/RepositoriesPage'
 export default function App() {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
-        <Route index element={<OverviewPage />} />
-        <Route path="repositories" element={<RepositoriesPage />} />
-        <Route path="history" element={<HistoryPage />} />
-        <Route path="*" element={<NotFoundPage />} />
+      <Route path="login" element={<LoginPage />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<OverviewPage />} />
+          <Route path="repositories" element={<RepositoriesPage />} />
+          <Route path="history" element={<HistoryPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Route>
     </Routes>
   )

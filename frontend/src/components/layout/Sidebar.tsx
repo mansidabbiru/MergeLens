@@ -3,6 +3,8 @@ import { NavLink } from 'react-router'
 
 import { cn } from '@/lib/utils'
 
+import { UserMenu } from './UserMenu'
+
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
   { to: '/repositories', label: 'Repositories', icon: FolderGit2 },
@@ -36,9 +38,7 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
-      <p className="text-muted-foreground border-t px-5 py-4 text-xs">
-        Know the impact before you merge.
-      </p>
+      <UserMenu />
     </aside>
   )
 }

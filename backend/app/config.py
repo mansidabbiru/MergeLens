@@ -1,12 +1,15 @@
-"""Application settings, read from environment variables (and a .env file in development)."""
+"""Application settings, read from environment variables (and .env files in development)."""
 
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Reads the repo-root .env when run from backend/ (and backend/.env if you create one).
+    # Real environment variables always win, which is how Docker and Render configure it.
+    model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
 
     app_name: str = "MergeLens"
     environment: str = "development"
@@ -15,6 +18,27 @@ class Settings(BaseSettings):
     # Database. SQLAlchemy URL format: dialect+driver://user:password@host:port/database
     database_url: str = "postgresql+psycopg://mergelens:mergelens@localhost:5432/mergelens"
     sql_echo: bool = False  # True prints every SQL statement: handy when debugging queries
+
+    # GitHub App (from its settings page on github.com). SecretStr hides the value in logs.
+    github_client_id: str = ""
+    github_client_secret: SecretStr = SecretStr("")
+    github_app_slug: str = ""  # the app's URL name, used for the "install" link on Day 4
+    github_web_url: str = "https://github.com"
+    github_api_url: str = "https://api.github.com"
+
+    # Fernet key that encrypts GitHub tokens before they are stored.
+    token_encryption_key: SecretStr = SecretStr("")
+
+    # Login session cookie. cookie_secure must be true in production (HTTPS only).
+    session_cookie_name: str = "mergelens_session"
+    session_ttl_days: int = 14
+    cookie_secure: bool = False
+
+    @property
+    def oauth_callback_url(self) -> str:
+        # The browser reaches the API through the frontend's /api proxy, so the callback
+        # lives on the frontend's origin and the session cookie is first-party.
+        return f"{self.frontend_url}/api/auth/github/callback"
 
 
 @lru_cache
