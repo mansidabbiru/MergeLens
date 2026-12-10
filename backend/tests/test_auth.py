@@ -1,65 +1,21 @@
 """The whole sign-in flow against a fake GitHub, plus token encryption and refresh."""
 
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_http_client
-from app.config import Settings, get_settings
-from app.db import get_db
 from app.errors import UnauthorizedError
-from app.main import app
 from app.models import GithubToken, User, UserSession
 from app.services import auth_service
 from app.services.crypto import TokenCipher
 from app.services.github_oauth import GitHubOAuthClient
 from tests.fake_github import FakeGitHub
-
-TEST_SETTINGS = Settings(
-    github_client_id="Iv1.testclient",
-    github_client_secret=SecretStr("test-secret"),
-    token_encryption_key=SecretStr(Fernet.generate_key().decode()),
-    frontend_url="http://testserver",
-)
-
-
-@pytest.fixture
-def github() -> FakeGitHub:
-    return FakeGitHub()
-
-
-@pytest.fixture
-def auth_client(db: Session, github: FakeGitHub) -> Iterator[TestClient]:
-    app.dependency_overrides[get_db] = lambda: db
-    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
-    app.dependency_overrides[get_http_client] = github.client
-    try:
-        yield TestClient(app, follow_redirects=False)
-    finally:
-        app.dependency_overrides.clear()
-
-
-def start_login(client: TestClient, github: FakeGitHub) -> str:
-    """Run step 1 and return the state GitHub would send back."""
-    response = client.get("/api/auth/github/login")
-    assert response.status_code == 302
-    query = parse_qs(urlparse(response.headers["location"]).query)
-    github.expected_challenge = query["code_challenge"][0]
-    return query["state"][0]
-
-
-def sign_in(client: TestClient, github: FakeGitHub) -> None:
-    state = start_login(client, github)
-    response = client.get(f"/api/auth/github/callback?code=good-code&state={state}")
-    assert response.status_code == 302
-    assert response.headers["location"] == "http://testserver/"
+from tests.helpers import TEST_SETTINGS, sign_in, start_login
 
 
 def test_login_redirects_to_github_with_state_and_pkce(

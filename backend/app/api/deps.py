@@ -1,18 +1,21 @@
-"""Shared FastAPI dependencies: the database session, settings, GitHub client and current user."""
+"""Shared FastAPI dependencies: the database session, settings, GitHub clients, current user
+and pagination."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Annotated
 
 import httpx2
-from fastapi import Depends, Request
+from fastapi import Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.errors import UnauthorizedError
 from app.models import User
-from app.services.auth_service import user_for_session
+from app.services.auth_service import get_access_token, sign_out_everywhere, user_for_session
 from app.services.crypto import TokenCipher
+from app.services.github_api import GitHubApi
 from app.services.github_oauth import GitHubOAuthClient
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -49,3 +52,47 @@ def get_current_user(request: Request, db: DbSession, settings: AppSettings) -> 
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_github_api(
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    oauth: OAuthClient,
+    cipher: Cipher,
+    http: Annotated[httpx2.Client, Depends(get_http_client)],
+) -> GitHubApi:
+    """A GitHub client that acts as the signed-in user."""
+
+    def token() -> str:
+        return get_access_token(db, user, oauth, cipher)
+
+    def revoked() -> None:
+        db.rollback()  # drop any half-finished sync before saving the sign-out
+        sign_out_everywhere(db, user.id)
+        db.commit()
+
+    return GitHubApi(settings, http, token, on_unauthorized=revoked)
+
+
+GitHub = Annotated[GitHubApi, Depends(get_github_api)]
+
+
+@dataclass(frozen=True)
+class Pagination:
+    page: int
+    per_page: int
+
+    @property
+    def offset(self) -> int:
+        return (self.page - 1) * self.per_page
+
+
+def get_pagination(
+    page: Annotated[int, Query(ge=1)] = 1,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> Pagination:
+    return Pagination(page, per_page)
+
+
+PageParams = Annotated[Pagination, Depends(get_pagination)]

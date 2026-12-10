@@ -16,8 +16,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from alembic import command
+from app.api.deps import get_http_client
+from app.config import get_settings
 from app.db import get_db
 from app.main import app
+from tests.fake_github import FakeGitHub
+from tests.helpers import TEST_SETTINGS
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -89,5 +93,22 @@ def db_client(db: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
     try:
         yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def github() -> FakeGitHub:
+    return FakeGitHub()
+
+
+@pytest.fixture
+def auth_client(db: Session, github: FakeGitHub) -> Iterator[TestClient]:
+    """An API client wired to the test database and the fake GitHub, with test settings."""
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    app.dependency_overrides[get_http_client] = github.client
+    try:
+        yield TestClient(app, follow_redirects=False)
     finally:
         app.dependency_overrides.clear()
