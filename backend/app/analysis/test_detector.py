@@ -21,7 +21,8 @@ def is_test_file(path: str) -> bool:
     return (
         "tests" in parts
         or name == "conftest.py"
-        or name.startswith("test_") and name.endswith(".py")
+        or name.startswith("test_")
+        and name.endswith(".py")
         or name.endswith("_test.py")
     )
 
@@ -45,18 +46,13 @@ def match_tests(
     expected_names = {f"test_{stem}.py", f"{stem}_test.py"}
 
     for test_path in test_paths:
-        if (
-            test_path in changed_test_paths
-            and PurePosixPath(test_path).name in expected_names
-        ):
+        if test_path in changed_test_paths and PurePosixPath(test_path).name in expected_names:
             return TestMatchResult(TestMatch.TEST_CHANGED, test_path)
 
     for test_path in test_paths:
         if test_path in tests_that_import:
             match = (
-                TestMatch.TEST_CHANGED
-                if test_path in changed_test_paths
-                else TestMatch.TEST_EXISTS
+                TestMatch.TEST_CHANGED if test_path in changed_test_paths else TestMatch.TEST_EXISTS
             )
             return TestMatchResult(
                 match,
@@ -66,9 +62,7 @@ def match_tests(
     for test_path in test_paths:
         if PurePosixPath(test_path).name in expected_names:
             match = (
-                TestMatch.TEST_CHANGED
-                if test_path in changed_test_paths
-                else TestMatch.TEST_EXISTS
+                TestMatch.TEST_CHANGED if test_path in changed_test_paths else TestMatch.TEST_EXISTS
             )
             return TestMatchResult(
                 match,
@@ -76,5 +70,3 @@ def match_tests(
             )
 
     return TestMatchResult(TestMatch.NO_TEST_FOUND)
-
-

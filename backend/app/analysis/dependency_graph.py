@@ -69,9 +69,7 @@ def find_affected_files(
                     continue
 
                 edge_data = graph.get_edge_data(importer, dependency) or {}
-                line_numbers = sorted(
-                    data["line"] for data in edge_data.values() if "line" in data
-                )
+                line_numbers = sorted(data["line"] for data in edge_data.values() if "line" in data)
                 if not line_numbers:
                     continue
 
@@ -84,9 +82,7 @@ def find_affected_files(
                 results[(changed_path, importer)] = AffectedFile(
                     changed_path=changed_path,
                     dependent_path=importer,
-                    relation=(
-                        EdgeRelation.DIRECT if next_depth == 1 else EdgeRelation.INDIRECT
-                    ),
+                    relation=(EdgeRelation.DIRECT if next_depth == 1 else EdgeRelation.INDIRECT),
                     depth=next_depth,
                     evidence=path_evidence,
                 )
@@ -96,4 +92,3 @@ def find_affected_files(
         results.values(),
         key=lambda item: (item.changed_path, item.depth, item.dependent_path),
     )
-
