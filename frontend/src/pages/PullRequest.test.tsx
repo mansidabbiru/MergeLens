@@ -66,6 +66,10 @@ const base = {
   changed_files: [],
   dependency_edges: [],
   findings: [],
+  summary: null,
+  ai_status: null,
+  ai_message: null,
+  recommendations: [],
 }
 
 const RUNNING = { ...base, status: 'running', stage: 'downloading' }
@@ -117,6 +121,24 @@ const SUCCEEDED = {
       end_line: 17,
       evidence: 'return [row for row in rows if eval(expression)]',
       fingerprint: 'f'.repeat(64),
+    },
+  ],
+  ai_status: 'ok',
+  summary: 'Adds an admin order export with four risky patterns.',
+  recommendations: [
+    {
+      kind: 'risk_explanation',
+      title: 'User input reaches eval',
+      body: 'The filter expression may run arbitrary code.',
+      basis: 'evidence',
+      evidence_refs: [{ id: 'F1', label: 'eval-exec at shop/reports.py:17' }],
+    },
+    {
+      kind: 'suggested_test',
+      title: 'Test the export filter',
+      body: 'Add a test with a malicious expression.',
+      basis: 'suggestion',
+      evidence_refs: [],
     },
   ],
 }
@@ -188,7 +210,31 @@ describe('PR Analysis page', () => {
     expect(screen.getByText('shop/admin.py')).toBeInTheDocument()
     expect(screen.getByText('No test found')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Analyze again' })).toBeEnabled()
+
+    // The AI review: evidence items cite our findings; suggestions are marked as such.
+    expect(screen.getByText(/four risky patterns/)).toBeInTheDocument()
+    const cited = screen.getByText('User input reaches eval').closest('li') as HTMLElement
+    expect(within(cited).getByText('Evidence')).toBeInTheDocument()
+    expect(within(cited).getByText('eval-exec at shop/reports.py:17')).toBeInTheDocument()
+    const idea = screen.getByText('Test the export filter').closest('li') as HTMLElement
+    expect(within(idea).getByText('Suggestion')).toBeInTheDocument()
   }, 10000)
+
+  it('still shows the report when the AI is unavailable', async () => {
+    const noAi = {
+      ...SUCCEEDED,
+      ai_status: 'unavailable',
+      ai_message: 'AI review is off: no Gemini API key is set on the server.',
+      summary: null,
+      recommendations: [],
+    }
+    vi.stubGlobal('fetch', fakeApi({ latest: { id: 11 }, analyses: [noAi] }).fetchMock)
+    renderAt('/pull-requests/3')
+
+    expect(await screen.findByText(/AI unavailable\. AI review is off/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Risk score')).toHaveTextContent('41')
+    expect(screen.getByText('eval-exec')).toBeInTheDocument()
+  })
 
   it('shows why an analysis failed', async () => {
     const failed = { ...base, status: 'failed', error_message: 'The repository archive is damaged' }
