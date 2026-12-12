@@ -20,6 +20,25 @@ from app.models.enums import Severity
 
 RULE_EXAMPLES = Path(__file__).parent / "fixtures" / "semgrep" / "python.py"
 
+
+def semgrep_works() -> bool:
+    try:
+        return (
+            subprocess.run(
+                [semgrep_command(), "--version"], capture_output=True, timeout=60
+            ).returncode
+            == 0
+        )
+    except (SecurityScanError, OSError, subprocess.TimeoutExpired):
+        return False
+
+
+# Tests that run the real Semgrep. CI always has it; on a machine where it cannot start
+# (e.g. some Windows setups) they are skipped with this reason instead of failing.
+needs_semgrep = pytest.mark.skipif(
+    not semgrep_works(), reason="Semgrep cannot run here; use Docker"
+)
+
 # The file demo scenario 3 adds: four planted problems.
 REPORTS = '''\
 """Admin reports: export orders for the finance team."""
@@ -62,6 +81,7 @@ def write(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
+@needs_semgrep
 def test_every_rule_passes_its_examples() -> None:
     """The ruleid/ok annotations in tests/fixtures/semgrep/python.py all hold."""
     result = subprocess.run(
@@ -95,6 +115,7 @@ def test_rules_file_has_between_10_and_15_rules_with_messages() -> None:
         assert len(re.findall(key, text, flags=re.MULTILINE)) == len(ids), key
 
 
+@needs_semgrep
 def test_scenario_3_finds_all_four_problems(tmp_path: Path) -> None:
     root = write(tmp_path, {"shop/reports.py": REPORTS, "shop/safe.py": SAFE})
     result = run_semgrep(root)
@@ -113,6 +134,7 @@ def test_scenario_3_finds_all_four_problems(tmp_path: Path) -> None:
     assert result.errors == []
 
 
+@needs_semgrep
 def test_only_the_listed_python_files_are_scanned(tmp_path: Path) -> None:
     root = write(tmp_path, {"shop/reports.py": REPORTS, "shop/safe.py": SAFE})
     assert run_semgrep(root, ["shop/safe.py"]).findings == []
@@ -121,6 +143,7 @@ def test_only_the_listed_python_files_are_scanned(tmp_path: Path) -> None:
     assert len(run_semgrep(root, ["shop/reports.py", "shop/gone.py"]).findings) == 4
 
 
+@needs_semgrep
 def test_fingerprints_survive_moved_lines_but_not_changed_code(tmp_path: Path) -> None:
     root = write(tmp_path, {"a.py": "import os\nos.system(cmd)\n"})
     before = run_semgrep(root).findings[0]
@@ -134,6 +157,7 @@ def test_fingerprints_survive_moved_lines_but_not_changed_code(tmp_path: Path) -
     assert run_semgrep(root).findings[0].fingerprint != before.fingerprint
 
 
+@needs_semgrep
 def test_identical_lines_get_different_fingerprints(tmp_path: Path) -> None:
     root = write(tmp_path, {"a.py": "import os\nos.system(cmd)\nos.system(cmd)\n"})
     first, second = run_semgrep(root).findings
@@ -147,6 +171,7 @@ def test_fingerprint_ignores_whitespace() -> None:
     assert make_fingerprint("r", "a.py", "x") != make_fingerprint("r", "b.py", "x")
 
 
+@needs_semgrep
 def test_a_file_with_syntax_errors_is_still_scanned(tmp_path: Path) -> None:
     # Semgrep recovers from the broken line and still finds the eval below it.
     root = write(tmp_path, {"broken.py": "def oops(:\n    pass\n\neval(x)\n"})
