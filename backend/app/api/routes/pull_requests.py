@@ -1,4 +1,4 @@
-"""One pull request. Analyses of it arrive on Day 8."""
+"""One pull request. Its analyses live in routes/analyses.py."""
 
 import logging
 

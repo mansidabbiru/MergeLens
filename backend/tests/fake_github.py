@@ -55,6 +55,7 @@ class FakeGitHub:
         self.rate_limited = False
         self.requests: list[httpx2.Request] = []
         self.tarball = b""  # what codeload.github.com serves for any commit
+        self.pr_files: dict[int, list[dict[str, Any]]] = {}  # PR number -> its changed files
         self.repos = [
             make_repo(501, "mergelens-demo"),
             make_repo(502, "MergeLens"),
@@ -120,6 +121,9 @@ class FakeGitHub:
             return self._page(request, self.repos, "repositories")
         if path == "/repos/octo-mansi/mergelens-demo/pulls":
             return self._page(request, self.pulls)
+        if path.startswith("/repos/octo-mansi/mergelens-demo/pulls/") and path.endswith("/files"):
+            number = int(path.split("/")[-2])
+            return self._page(request, self.pr_files.get(number, []))
         if path.startswith("/repos/octo-mansi/mergelens-demo/pulls/"):
             number = int(path.rsplit("/", 1)[1])
             pr = next((p for p in self.pulls if p["number"] == number), None)
