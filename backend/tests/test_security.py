@@ -1,5 +1,6 @@
 """Day 7: our Semgrep rules, the runner, normalization and fingerprints."""
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -22,15 +23,17 @@ RULE_EXAMPLES = Path(__file__).parent / "fixtures" / "semgrep" / "python.py"
 
 
 def semgrep_works() -> bool:
+    env = {**os.environ, "SEMGREP_ENABLE_VERSION_CHECK": "0", "SEMGREP_SEND_METRICS": "off"}
     try:
-        return (
-            subprocess.run(
-                [semgrep_command(), "--version"], capture_output=True, timeout=60
-            ).returncode
-            == 0
+        result = subprocess.run(
+            [semgrep_command(), "--version", "--disable-version-check"],
+            capture_output=True,
+            timeout=60,
+            env=env,
         )
     except (SecurityScanError, OSError, subprocess.TimeoutExpired):
         return False
+    return result.returncode == 0
 
 
 # Tests that run the real Semgrep. CI always has it; on a machine where it cannot start
@@ -96,6 +99,7 @@ def test_every_rule_passes_its_examples() -> None:
         capture_output=True,
         text=True,
         timeout=300,
+        env={**os.environ, "SEMGREP_ENABLE_VERSION_CHECK": "0", "SEMGREP_SEND_METRICS": "off"},
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
