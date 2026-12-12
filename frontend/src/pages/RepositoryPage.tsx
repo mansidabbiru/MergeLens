@@ -9,6 +9,7 @@ import {
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { RISK_STYLE } from '@/components/analysis/riskStyle'
 import { ErrorState } from '@/components/ErrorState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Pager } from '@/components/Pager'
@@ -30,13 +31,6 @@ const STATE_ICON = {
   open: <GitPullRequest className="size-4 text-green-600" aria-label="Open" />,
   merged: <GitMerge className="size-4 text-purple-600" aria-label="Merged" />,
   closed: <GitPullRequestClosed className="size-4 text-red-600" aria-label="Closed" />,
-}
-
-const RISK_STYLE = {
-  low: 'bg-green-100 text-green-800',
-  medium: 'bg-yellow-100 text-yellow-800',
-  high: 'bg-orange-100 text-orange-800',
-  critical: 'bg-red-100 text-red-800',
 }
 
 function AnalysisBadge({ pr }: { pr: PullRequestSummary }) {
@@ -126,14 +120,17 @@ export function RepositoryPage() {
                 <li key={pr.id} className="flex items-center gap-3 px-4 py-3">
                   {STATE_ICON[pr.state]}
                   <div className="min-w-0 flex-1">
+                    <Link to={`/pull-requests/${pr.id}`} className="font-medium hover:underline">
+                      {pr.title}
+                    </Link>{' '}
                     <a
                       href={pr.html_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium hover:underline"
+                      aria-label={`Open #${pr.number} on GitHub`}
+                      className="text-muted-foreground hover:text-foreground inline-flex"
                     >
-                      {pr.title}
-                      <ExternalLink className="text-muted-foreground size-3" aria-hidden />
+                      <ExternalLink className="size-3" aria-hidden />
                     </a>
                     <p className="text-muted-foreground truncate text-xs">
                       #{pr.number} by {pr.author_login} · {pr.head_branch} → {pr.base_branch} ·
