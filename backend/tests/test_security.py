@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,17 @@ def semgrep_works() -> bool:
         )
     except (SecurityScanError, OSError, subprocess.TimeoutExpired):
         return False
-    return result.returncode == 0
+    if result.returncode != 0:
+        return False
+    # `--version` can succeed while the scan engine itself crashes (seen on Windows),
+    # so also run one tiny real scan.
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "probe.py").write_text("x = 1\n", encoding="utf-8")
+        try:
+            run_semgrep(Path(tmp), ["probe.py"])
+        except SecurityScanError:
+            return False
+    return True
 
 
 # Tests that run the real Semgrep. CI always has it; on a machine where it cannot start

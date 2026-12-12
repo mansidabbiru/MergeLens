@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import NotFoundError
-from app.models import PullRequest, Repository, User, UserRepository
+from app.models import Analysis, PullRequest, Repository, User, UserRepository
 
 
 def repository_for_user(db: Session, user: User, repository_id: int) -> Repository:
@@ -31,3 +31,15 @@ def pull_request_for_user(db: Session, user: User, pull_request_id: int) -> Pull
     if pr is None:
         raise NotFoundError("Pull request not found")
     return pr
+
+
+def analysis_for_user(db: Session, user: User, analysis_id: int) -> Analysis:
+    analysis = db.scalar(
+        select(Analysis)
+        .join(PullRequest, PullRequest.id == Analysis.pull_request_id)
+        .join(UserRepository, UserRepository.repository_id == PullRequest.repository_id)
+        .where(Analysis.id == analysis_id, UserRepository.user_id == user.id)
+    )
+    if analysis is None:
+        raise NotFoundError("Analysis not found")
+    return analysis
