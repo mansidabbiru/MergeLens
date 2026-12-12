@@ -1,0 +1,241 @@
+# MergeLens security rules for Python.
+#
+# Our own small rule set, so every finding is one we can explain. Each rule has examples in
+# tests/fixtures/semgrep/python.py: "# ruleid:" lines must match, "# ok:" lines must not.
+# Check them with:  semgrep --test --config app/analysis/security/rules/python.yaml tests/fixtures/semgrep/python.py
+#
+# severity: ERROR = likely exploitable, WARNING = risky, INFO = worth a look.
+
+rules:
+  - id: mergelens.sql-built-from-string
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL is built by pasting values into a string. A crafted value can change the
+      query (SQL injection). Pass values as parameters: execute("... WHERE id = ?", (id,)).
+    metadata:
+      category: injection
+      cwe: "CWE-89"
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute("..." % $ARGS, ...)
+      - pattern: $DB.execute("...".format(...), ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      # The query is built first and executed a few lines later.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $Q = f"..."
+                  ...
+              - pattern-inside: |
+                  $Q = "..." % $ARGS
+                  ...
+              - pattern-inside: |
+                  $Q = "...".format(...)
+                  ...
+              - pattern-inside: |
+                  $Q = "..." + $X
+                  ...
+          - pattern: $DB.execute($Q, ...)
+
+  - id: mergelens.subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A command runs through the shell (shell=True). If any part of it comes from a user,
+      they can run their own commands. Pass a list of arguments and drop shell=True.
+    metadata:
+      category: injection
+      cwe: "CWE-78"
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: ^(run|call|check_call|check_output|Popen)$
+
+  - id: mergelens.os-system
+    languages: [python]
+    severity: ERROR
+    message: >-
+      os.system/os.popen always use the shell, so a value pasted into the command can run
+      other commands. Use subprocess.run([...]) with a list of arguments.
+    metadata:
+      category: injection
+      cwe: "CWE-78"
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+
+  - id: mergelens.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      eval/exec runs a string as Python code. If the string can come from a user, they can
+      run anything on the server. Parse the input instead (ast.literal_eval, json, a small parser).
+    metadata:
+      category: code-execution
+      cwe: "CWE-95"
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE, ...)
+          - pattern: exec($CODE, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+
+  - id: mergelens.pickle-load
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Unpickling runs code stored in the data. Never unpickle data that could come from
+      outside; use JSON for untrusted input.
+    metadata:
+      category: deserialization
+      cwe: "CWE-502"
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: dill.load(...)
+      - pattern: dill.loads(...)
+
+  - id: mergelens.yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load without SafeLoader can build arbitrary Python objects from the file, which
+      can run code. Use yaml.safe_load().
+    metadata:
+      category: deserialization
+      cwe: "CWE-502"
+    pattern-either:
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+      - pattern: yaml.unsafe_load(...)
+
+  - id: mergelens.tls-verify-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      TLS certificate checks are turned off (verify=False), so anyone on the network can
+      read or change this traffic. Remove verify=False, or point verify at a CA bundle.
+    metadata:
+      category: transport
+      cwe: "CWE-295"
+    pattern-either:
+      - pattern: requests.$FUNC(..., verify=False, ...)
+      - pattern: httpx.$FUNC(..., verify=False, ...)
+      - pattern: httpx.Client(..., verify=False, ...)
+      - pattern: httpx.AsyncClient(..., verify=False, ...)
+
+  - id: mergelens.hardcoded-secret
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A secret looks hard-coded in the source. Anyone who can read the repo can use it, and
+      it stays in git history. Load it from an environment variable or a secret store.
+    metadata:
+      category: secrets
+      cwe: "CWE-798"
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = "$VALUE"
+          - pattern: $OBJ.$NAME = "$VALUE"
+          - pattern: $FUNC(..., $NAME="$VALUE", ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(password|passwd|secret|api_?key|token|private_?key)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          # 8+ characters with no spaces: skips "", "changeme", messages and placeholders
+          regex: ^[^\s]{8,}$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: (?i)^(?!.*(example|placeholder|your[_-]|xxx|<|\{)).*$
+
+  - id: mergelens.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: >-
+      MD5 and SHA-1 are broken for security use (passwords, signatures, tokens). Use
+      hashlib.sha256, or a password hasher such as argon2 or bcrypt for passwords. If this
+      is not for security, say so with usedforsecurity=False.
+    metadata:
+      category: crypto
+      cwe: "CWE-327"
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+          - pattern: hashlib.new("md5", ...)
+          - pattern: hashlib.new("sha1", ...)
+      - pattern-not: hashlib.$F(..., usedforsecurity=False, ...)
+
+  - id: mergelens.insecure-random-secret
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The random module is predictable, so tokens, passwords or codes made with it can be
+      guessed. Use the secrets module: secrets.token_urlsafe(), secrets.randbelow().
+    metadata:
+      category: crypto
+      cwe: "CWE-330"
+    patterns:
+      - pattern: $NAME = <... random.$FUNC(...) ...>
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(token|password|secret|otp|nonce|salt|code|key)$
+
+  - id: mergelens.debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Debug mode is on. Debug pages show source code and settings, and Flask's debugger lets
+      visitors run code. Read the setting from the environment and keep it off in production.
+    metadata:
+      category: configuration
+      cwe: "CWE-489"
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: DEBUG = True
+
+  - id: mergelens.tempfile-mktemp
+    languages: [python]
+    severity: WARNING
+    message: >-
+      tempfile.mktemp only picks a name; another process can create that file first.
+      Use tempfile.mkstemp() or NamedTemporaryFile(), which create the file safely.
+    metadata:
+      category: filesystem
+      cwe: "CWE-377"
+    pattern: tempfile.mktemp(...)
+
+  - id: mergelens.swallowed-exception
+    languages: [python]
+    severity: INFO
+    message: >-
+      An error is caught and silently ignored. Failures here will go unnoticed. Catch the
+      specific exception you expect, and log it or handle it.
+    metadata:
+      category: reliability
+      cwe: "CWE-390"
+    pattern-either:
+      - pattern: |
+          try:
+              ...
+          except:
+              pass
+      - pattern: |
+          try:
+              ...
+          except Exception:
+              pass
+      - pattern: |
+          try:
+              ...
+          except BaseException:
+              pass
