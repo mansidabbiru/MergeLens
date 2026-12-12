@@ -10,6 +10,7 @@ It handles the four things every GitHub integration has to get right:
 import logging
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx2
@@ -63,19 +64,37 @@ class GitHubApi:
             url, query = next_url, None  # the next link already carries every query parameter
         logger.warning("Stopped after %d pages of %s", MAX_PAGES, path)
 
-    def _request(self, url: str, params: dict[str, Any] | None) -> httpx2.Response:
+    @contextmanager
+    def stream(self, path: str) -> Iterator[httpx2.Response]:
+        """Open a large download (e.g. a tarball) without loading it into memory.
+
+        GitHub answers tarball requests with a redirect to codeload.github.com; we follow
+        it. httpx drops our Authorization header on that cross-site hop, which is what we
+        want: the redirect URL carries its own short-lived token.
+        """
+        try:
+            with self._http.stream(
+                "GET", f"{self._base_url}{path}", headers=self._headers(), follow_redirects=True
+            ) as response:
+                self._raise_for_status(response)
+                yield response
+        except httpx2.TimeoutException as exc:
+            raise UpstreamError("GitHub took too long to answer. Try again.") from exc
+        except httpx2.HTTPError as exc:
+            raise UpstreamError("GitHub is unreachable. Try again.") from exc
+
+    def _headers(self) -> dict[str, str]:
         if self._token is None:
             self._token = self._token_provider()
+        return {
+            "Authorization": f"Bearer {self._token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": API_VERSION,
+        }
+
+    def _request(self, url: str, params: dict[str, Any] | None) -> httpx2.Response:
         try:
-            response = self._http.get(
-                url,
-                params=params,
-                headers={
-                    "Authorization": f"Bearer {self._token}",
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": API_VERSION,
-                },
-            )
+            response = self._http.get(url, params=params, headers=self._headers())
         except httpx2.TimeoutException as exc:
             raise UpstreamError("GitHub took too long to answer. Try again.") from exc
         except httpx2.HTTPError as exc:
