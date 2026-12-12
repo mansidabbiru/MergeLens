@@ -16,6 +16,7 @@ dependencies = [
     "tree-sitter-python>=0.25,<0.26",
     "networkx>=3.4,<4",
     "semgrep>=1.189,<2",
+    "google-genai>=3.9,<4",
 ]
 
 [project.optional-dependencies]
