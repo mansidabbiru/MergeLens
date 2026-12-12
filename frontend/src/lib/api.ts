@@ -76,9 +76,11 @@ export interface RepositoryDetail extends Repository {
 
 export type RiskCategory = 'low' | 'medium' | 'high' | 'critical'
 
+export type AnalysisStatus = 'queued' | 'running' | 'succeeded' | 'failed'
+
 export interface LatestAnalysis {
   id: number
-  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  status: AnalysisStatus
   risk_score: number | null
   risk_category: RiskCategory | null
 }
@@ -96,6 +98,94 @@ export interface PullRequestSummary {
   html_url: string
   github_updated_at: string
   latest_analysis: LatestAnalysis | null
+}
+
+export interface PullRequestDetail extends PullRequestSummary {
+  repository: Repository
+  head_sha: string
+  additions: number
+  deletions: number
+  changed_files_count: number
+  github_created_at: string
+}
+
+// --- Analyses (Day 8 endpoints) ---
+
+export type FactorKey =
+  | 'changed_files'
+  | 'dependencies'
+  | 'complexity'
+  | 'static_analysis'
+  | 'tests'
+
+export interface Factor {
+  key: FactorKey
+  weight: number // 0.15 = 15% of the total
+  score: number // 0-100 before weighting
+  points: number // weight x score: what it adds to the total
+  available: boolean // false = no data, scored 50
+  detail: string
+  raw: Record<string, unknown>
+}
+
+export interface AnalysisSummary {
+  id: number
+  pull_request_id: number
+  head_sha: string
+  status: AnalysisStatus
+  stage: string | null
+  risk_score: number | null
+  risk_category: RiskCategory | null
+  scoring_version: string | null
+  error_message: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export type TestMatch = 'test_changed' | 'test_exists' | 'no_test_found' | 'not_applicable'
+export type Severity = 'error' | 'warning' | 'info'
+
+export interface ChangedFile {
+  path: string
+  change_type: 'added' | 'modified' | 'removed' | 'renamed'
+  language: string | null
+  additions: number
+  deletions: number
+  parse_status: 'parsed' | 'partial' | 'unsupported' | 'skipped'
+  max_complexity: number | null
+  functions_changed: number
+  test_match: TestMatch
+  matched_test_path: string | null
+}
+
+export interface DependencyEdge {
+  changed_path: string
+  dependent_path: string
+  relation: 'direct' | 'indirect' | 'name_match'
+  depth: number
+  evidence: string | null // "app/checkout.py:1 -> app/orders.py:3"
+}
+
+export interface Finding {
+  rule_id: string
+  severity: Severity
+  message: string
+  path: string
+  start_line: number
+  end_line: number
+  evidence: string | null
+  fingerprint: string
+}
+
+export interface AnalysisDetail extends AnalysisSummary {
+  partial: boolean
+  factors: Factor[]
+  scan_error: string | null
+  scan_warnings: string[]
+  changed_files: ChangedFile[]
+  dependency_edges: DependencyEdge[]
+  findings: Finding[]
 }
 
 function query(params: Record<string, string | number | boolean | undefined>) {
@@ -120,6 +210,13 @@ export const listPullRequests = (repoId: number, state: PrState, page: number, r
   apiGet<Page<PullRequestSummary>>(
     `/repositories/${repoId}/pull-requests${query({ state, page, refresh })}`,
   )
+
+export const getPullRequest = (prId: number) => apiGet<PullRequestDetail>(`/pull-requests/${prId}`)
+
+export const startAnalysis = (prId: number) =>
+  apiPost<AnalysisSummary>(`/pull-requests/${prId}/analyses`)
+
+export const getAnalysis = (analysisId: number) => apiGet<AnalysisDetail>(`/analyses/${analysisId}`)
 
 // A plain link, not fetch: the browser must really navigate to GitHub and back.
 export const GITHUB_LOGIN_URL = '/api/auth/github/login'
