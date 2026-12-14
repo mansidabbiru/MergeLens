@@ -30,6 +30,8 @@ export function useStartAnalysis(prId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pull-request', prId] })
       void queryClient.invalidateQueries({ queryKey: ['pull-requests'] }) // list badges
+      void queryClient.invalidateQueries({ queryKey: ['overview'] })
+      void queryClient.invalidateQueries({ queryKey: ['history'] })
     },
   })
 }

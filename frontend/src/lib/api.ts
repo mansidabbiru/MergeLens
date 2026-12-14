@@ -208,6 +208,43 @@ export interface AnalysisDetail extends AnalysisSummary {
   recommendations: Recommendation[]
 }
 
+// --- Overview and History (Day 12) ---
+
+export interface HistoryItem extends AnalysisSummary {
+  repository_id: number
+  repository_full_name: string
+  pr_number: number
+  pr_title: string
+}
+
+export interface RiskCount {
+  category: RiskCategory
+  count: number
+}
+
+export interface FileCount {
+  repository_full_name: string
+  path: string
+  pull_requests: number // how many analyzed PRs changed it
+  highest_score: number
+}
+
+// Counts use each PR's newest successful analysis, so re-runs never count a PR twice.
+export interface Overview {
+  pull_requests_analyzed: number
+  analyses_run: number
+  average_score: number | null
+  high_or_critical: number
+  distribution: RiskCount[] // low to critical, zeros included
+  recent: HistoryItem[]
+  top_files: FileCount[]
+}
+
+export interface HistoryFilters {
+  status?: AnalysisStatus
+  risk?: RiskCategory
+}
+
 function query(params: Record<string, string | number | boolean | undefined>) {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -237,6 +274,11 @@ export const startAnalysis = (prId: number) =>
   apiPost<AnalysisSummary>(`/pull-requests/${prId}/analyses`)
 
 export const getAnalysis = (analysisId: number) => apiGet<AnalysisDetail>(`/analyses/${analysisId}`)
+
+export const getOverview = () => apiGet<Overview>('/overview')
+
+export const listAnalyses = (page: number, filters: HistoryFilters = {}) =>
+  apiGet<Page<HistoryItem>>(`/analyses${query({ page, ...filters })}`)
 
 // A plain link, not fetch: the browser must really navigate to GitHub and back.
 export const GITHUB_LOGIN_URL = '/api/auth/github/login'

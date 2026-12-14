@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api.routes import analyses, auth, health, pull_requests, repositories
+from app.api.routes import analyses, auth, dashboard, health, pull_requests, repositories
 from app.config import get_settings
 from app.db import SessionLocal
 from app.errors import register_error_handlers
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(repositories.router, prefix="/api")
     app.include_router(pull_requests.router, prefix="/api")
     app.include_router(analyses.router, prefix="/api")
+    app.include_router(dashboard.router, prefix="/api")
     return app
 
 
