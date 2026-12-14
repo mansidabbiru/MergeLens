@@ -59,10 +59,13 @@ Steps 1 to 4 prepare accounts and values and deploy nothing. Steps 5 to 8 deploy
 
 1. Go to <https://neon.tech> and sign up (signing in with GitHub is fine).
 2. **Create project**: name `mergelens`, Postgres version **17**, region
-   **AWS US East 2 (Ohio)**. That matches `region: ohio` in `render.yaml`.
+   **AWS Asia Pacific (Singapore)** (region ID `aws-ap-southeast-1`). That matches
+   `region: singapore` in `render.yaml`. Both services must be in the same region, so
+   every database query stays inside Singapore.
 3. On the project dashboard click **Connect**. Turn **Connection pooling off**, then
    copy the connection string. It looks like
-   `postgresql://neondb_owner:...@ep-....us-east-2.aws.neon.tech/neondb?sslmode=require`.
+   `postgresql://neondb_owner:...@ep-....ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+   Check that it contains `ap-southeast-1`: that confirms the Singapore region.
 4. Keep it somewhere private, such as a password manager. **It contains the database
    password: never paste it into chat, an issue or a file in git.**
 

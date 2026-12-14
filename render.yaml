@@ -9,7 +9,7 @@ services:
     dockerfilePath: ./Dockerfile.prod
     dockerContext: .
     plan: free # 0.1 CPU, 512 MB RAM; sleeps after 15 minutes without traffic
-    region: ohio # can't be changed later; matches Neon's "AWS US East 2 (Ohio)"
+    region: singapore # can't be changed later; matches Neon's "AWS Asia Pacific (Singapore)" (aws-ap-southeast-1)
     healthCheckPath: /api/health
     # Deploy only when you say so, never on its own after a push. Change to "checksPass"
     # later to deploy automatically once CI is green on main.
