@@ -11,6 +11,7 @@ import { Findings } from '@/components/analysis/Findings'
 import { ScoreCard } from '@/components/analysis/ScoreCard'
 import { ErrorState } from '@/components/ErrorState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { LoadingState } from '@/components/LoadingState'
 import { Button } from '@/components/ui/button'
 import { isActive, useAnalysis, usePullRequest, useStartAnalysis } from '@/hooks/useAnalysis'
 
@@ -24,8 +25,8 @@ export function PullRequestPage() {
   const analysisId = startedId ?? pr.data?.latest_analysis?.id ?? null
   const analysis = useAnalysis(analysisId)
 
-  if (pr.error) return <ErrorState error={pr.error} />
-  if (pr.isPending) return <p className="text-muted-foreground text-sm">Loading pull request…</p>
+  if (pr.error) return <ErrorState error={pr.error} onRetry={() => void pr.refetch()} />
+  if (pr.isPending) return <LoadingState label="Loading pull request…" />
 
   const data = analysis.data
   const running = isActive(data) || start.isPending
@@ -61,7 +62,9 @@ export function PullRequestPage() {
       />
 
       {start.error && <ErrorState error={start.error} />}
-      {analysis.error && <ErrorState error={analysis.error} />}
+      {analysis.error && (
+        <ErrorState error={analysis.error} onRetry={() => void analysis.refetch()} />
+      )}
 
       {analysisId === null && !start.isPending && (
         <p className="text-muted-foreground text-sm">

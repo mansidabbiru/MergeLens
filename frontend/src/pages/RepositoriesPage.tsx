@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { LoadingState } from '@/components/LoadingState'
 import { Pager } from '@/components/Pager'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { timeAgo } from '@/lib/utils'
 
 export function RepositoriesPage() {
   const [page, setPage] = useState(1)
-  const { data, error, isPending } = useRepositories(page)
+  const { data, error, isPending, refetch } = useRepositories(page)
   const refresh = useRefreshRepositories(page)
 
   const installButton = data?.install_url && (
@@ -45,10 +46,8 @@ export function RepositoriesPage() {
       />
 
       {refresh.error && <ErrorState error={refresh.error} />}
-      {isPending && (
-        <p className="text-muted-foreground text-sm">Loading repositories from GitHub…</p>
-      )}
-      {error && <ErrorState error={error} />}
+      {isPending && <LoadingState label="Loading repositories from GitHub…" />}
+      {error && <ErrorState error={error} onRetry={() => void refetch()} />}
 
       {data && data.total === 0 && (
         <Card>
