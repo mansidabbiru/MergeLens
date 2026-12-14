@@ -178,6 +178,22 @@ export interface Finding {
   fingerprint: string
 }
 
+export type RecommendationKind =
+  | 'risk_explanation'
+  | 'affected_module'
+  | 'suggested_test'
+  | 'review_action'
+
+export interface Recommendation {
+  kind: RecommendationKind
+  title: string
+  body: string
+  basis: 'evidence' | 'suggestion' // evidence cites our own findings; suggestion is the AI's idea
+  evidence_refs: { id: string; label: string }[] | null
+}
+
+export type AiStatus = 'ok' | 'unavailable' | 'rate_limited' | 'failed'
+
 export interface AnalysisDetail extends AnalysisSummary {
   partial: boolean
   factors: Factor[]
@@ -186,6 +202,10 @@ export interface AnalysisDetail extends AnalysisSummary {
   changed_files: ChangedFile[]
   dependency_edges: DependencyEdge[]
   findings: Finding[]
+  summary: string | null
+  ai_status: AiStatus | null
+  ai_message: string | null // why there is no AI review, in plain words
+  recommendations: Recommendation[]
 }
 
 function query(params: Record<string, string | number | boolean | undefined>) {

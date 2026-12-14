@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     session_ttl_days: int = 14
     cookie_secure: bool = False
 
+    # AI review (Day 10): Google's Gemini API. With no key, reports load without the AI part.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_timeout_seconds: float = 45.0
+
     @property
     def oauth_callback_url(self) -> str:
         # The browser reaches the API through the frontend's /api proxy, so the callback

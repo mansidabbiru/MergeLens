@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink, Play, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { AiReview } from '@/components/analysis/AiReview'
 import { AnalysisProgress } from '@/components/analysis/AnalysisProgress'
 import { ChangedFiles } from '@/components/analysis/ChangedFiles'
 import { Dependents } from '@/components/analysis/Dependents'
@@ -93,6 +94,7 @@ export function PullRequestPage() {
             <ScoreCard analysis={data} />
             <FactorBreakdown factors={data.factors} />
           </div>
+          <AiReview analysis={data} />
           <Findings findings={data.findings} warnings={data.scan_warnings} />
           <Dependents edges={data.dependency_edges} />
           <ChangedFiles files={data.changed_files} />

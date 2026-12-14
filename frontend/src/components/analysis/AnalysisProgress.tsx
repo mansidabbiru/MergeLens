@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react'
 
 import type { AnalysisSummary } from '@/lib/api'
 
-const STAGES = ['queued', 'listing files', 'downloading', 'analyzing', 'saving']
+const STAGES = ['queued', 'listing files', 'downloading', 'analyzing', 'saving', 'ai review']
 
 // Shown while the background job runs. The stage comes from the backend on every poll.
 export function AnalysisProgress({ analysis }: { analysis: AnalysisSummary }) {

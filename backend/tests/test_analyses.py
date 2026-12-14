@@ -9,6 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.gemini import AiUnavailable
+from app.ai.prompt import EvidenceBundle
+from app.ai.schemas import AiReview, ReviewItem
 from app.analysis import pipeline
 from app.analysis.security.semgrep_runner import ScanResult, SecurityFinding
 from app.main import app
@@ -121,6 +124,108 @@ def test_analysis_runs_in_the_background_and_is_saved(signed_in: TestClient) -> 
     assert [(f["rule_id"], f["start_line"]) for f in report["findings"]] == [
         ("mergelens.weak-hash", 5)
     ]
+    # No Gemini key in the test settings: the report loads anyway, without the AI part.
+    assert report["ai_status"] == "unavailable"
+    assert report["ai_message"].startswith("AI review is off")
+    assert report["summary"] is None
+    assert report["recommendations"] == []
+
+
+class FakeReviewer:
+    def __init__(self, result: AiReview | Exception) -> None:
+        self.result = result
+        self.bundles: list[EvidenceBundle] = []
+
+    def review(self, bundle: EvidenceBundle) -> AiReview:
+        self.bundles.append(bundle)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def use_reviewer(db: Session, github: FakeGitHub, reviewer: FakeReviewer) -> None:
+    app.dependency_overrides[get_job_context] = lambda: JobContext(
+        settings=TEST_SETTINGS,
+        open_session=lambda: nullcontext(db),
+        open_http=lambda: nullcontext(github.client()),
+        reviewer=reviewer,
+    )
+
+
+def test_the_ai_review_is_saved_with_checked_citations(
+    signed_in: TestClient, github: FakeGitHub, db: Session
+) -> None:
+    review = AiReview(
+        summary="Changes payment rounding; two files import it.",
+        risk_explanation=[
+            ReviewItem(
+                title="Weak hash", body="MD5 may be used.", basis="evidence", evidence_ids=["F1"]
+            ),
+            ReviewItem(
+                title="Invented", body="A bug in line 999.", basis="evidence", evidence_ids=["F42"]
+            ),
+        ],
+        affected_modules=[
+            ReviewItem(
+                title="Check orders",
+                body="It imports payment.",
+                basis="evidence",
+                evidence_ids=["E1"],
+            ),
+        ],
+        suggested_tests=[ReviewItem(title="Test rounding", body="Add cases.", basis="suggestion")],
+        review_actions=[],
+    )
+    reviewer = FakeReviewer(review)
+    use_reviewer(db, github, reviewer)
+    analysis_id = signed_in.post(f"/api/pull-requests/{pr_id(signed_in)}/analyses").json()["id"]
+
+    report = signed_in.get(f"/api/analyses/{analysis_id}").json()
+    assert report["status"] == "succeeded"
+    assert report["ai_status"] == "ok"
+    assert report["ai_message"] is None
+    assert report["summary"] == "Changes payment rounding; two files import it."
+    items = [
+        (r["kind"], r["title"], r["basis"], r["evidence_refs"]) for r in report["recommendations"]
+    ]
+    assert items == [
+        (
+            "risk_explanation",
+            "Weak hash",
+            "evidence",
+            [{"id": "F1", "label": "weak-hash at app/payment.py:5"}],
+        ),
+        # It cited a finding that does not exist: shown as the AI's suggestion, not evidence.
+        ("risk_explanation", "Invented", "suggestion", []),
+        (
+            "affected_module",
+            "Check orders",
+            "evidence",
+            [{"id": "E1", "label": "app/orders.py depends on app/payment.py"}],
+        ),
+        ("suggested_test", "Test rounding", "suggestion", []),
+    ]
+    # Gemini got our measurements, not the repository.
+    [bundle] = reviewer.bundles
+    assert bundle.data["risk"]["score_0_to_100"] == report["risk_score"]
+
+
+def test_an_ai_failure_never_fails_the_analysis(
+    signed_in: TestClient, github: FakeGitHub, db: Session
+) -> None:
+    use_reviewer(db, github, FakeReviewer(AiUnavailable("rate_limited", "quota")))
+    analysis_id = signed_in.post(f"/api/pull-requests/{pr_id(signed_in)}/analyses").json()["id"]
+
+    report = signed_in.get(f"/api/analyses/{analysis_id}").json()
+    assert report["status"] == "succeeded"
+    assert report["risk_score"] is not None
+    assert report["ai_status"] == "rate_limited"
+    assert "free-tier limit" in report["ai_message"]
+
+    use_reviewer(db, github, FakeReviewer(RuntimeError("boom")))
+    analysis_id = signed_in.post(f"/api/pull-requests/{pr_id(signed_in)}/analyses").json()["id"]
+    report = signed_in.get(f"/api/analyses/{analysis_id}").json()
+    assert (report["status"], report["ai_status"]) == ("succeeded", "failed")
 
 
 def test_a_running_analysis_is_returned_instead_of_starting_another(

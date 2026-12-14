@@ -7,9 +7,11 @@ from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import (
     AnalysisStatus,
+    Basis,
     ChangeType,
     EdgeRelation,
     ParseStatus,
+    RecommendationKind,
     RiskCategory,
     Severity,
     TestMatch,
@@ -83,6 +85,16 @@ class FindingOut(BaseModel):
     fingerprint: str
 
 
+class RecommendationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: RecommendationKind
+    title: str
+    body: str
+    basis: Basis  # "evidence": cites our own findings/edges; "suggestion": the AI's idea
+    evidence_refs: list[dict[str, str]] | None  # [{"id": "F1", "label": "eval-exec at a.py:17"}]
+
+
 class AnalysisDetail(AnalysisSummary):
     partial: bool  # some factor had no data: show a "Partial data" badge
     factors: list[FactorOut]
@@ -91,3 +103,9 @@ class AnalysisDetail(AnalysisSummary):
     changed_files: list[ChangedFileOut]
     dependency_edges: list[DependencyEdgeOut]
     findings: list[FindingOut]
+    # The AI review (Day 10). ai_status: ok, unavailable, rate_limited or failed; None while
+    # it has not run yet. ai_message explains a missing review in plain words.
+    summary: str | None
+    ai_status: str | None
+    ai_message: str | None
+    recommendations: list[RecommendationOut]

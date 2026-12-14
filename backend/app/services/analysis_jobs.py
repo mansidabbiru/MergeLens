@@ -2,7 +2,8 @@
 
 POST /analyses saves a "queued" row and answers 202 at once; FastAPI then calls run_analysis
 after the response is sent. The frontend polls GET /analyses/{id} and sees the stage change:
-listing files -> downloading -> analyzing -> saving -> succeeded (or failed, with a reason).
+listing files -> downloading -> analyzing -> saving -> ai review -> succeeded (or failed,
+with a reason).
 
 No Celery or Redis: a lock makes analyses run one at a time, which is plenty for a demo and
 keeps memory low on a small free server. If the server restarts mid-analysis, the row would
@@ -20,6 +21,8 @@ import httpx2
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.ai.gemini import GeminiReviewer, Reviewer
+from app.ai.review_service import run_ai_review
 from app.analysis.pipeline import PipelineResult, PrFile, run_pipeline
 from app.config import Settings, get_settings
 from app.db import SessionLocal
@@ -63,6 +66,10 @@ class JobContext:
     settings: Settings
     open_session: Callable[[], AbstractContextManager[Session]]
     open_http: Callable[[], AbstractContextManager[httpx2.Client]]
+    reviewer: Reviewer | None = None  # None: Gemini, configured from settings
+
+    def ai_reviewer(self) -> Reviewer:
+        return self.reviewer or GeminiReviewer(self.settings)
 
 
 def get_job_context() -> JobContext:
@@ -101,7 +108,7 @@ def run_analysis(analysis_id: int, ctx: JobContext) -> None:
     """The background task. Never raises: every failure ends up on the analysis row."""
     with _one_at_a_time, ctx.open_session() as db, ctx.open_http() as http:
         try:
-            _run(db, http, ctx.settings, analysis_id)
+            _run(db, http, ctx.settings, analysis_id, ctx.ai_reviewer())
         except Exception as exc:
             db.rollback()
             if isinstance(exc, AppError):
@@ -119,7 +126,9 @@ def run_analysis(analysis_id: int, ctx: JobContext) -> None:
                 db.commit()
 
 
-def _run(db: Session, http: httpx2.Client, settings: Settings, analysis_id: int) -> None:
+def _run(
+    db: Session, http: httpx2.Client, settings: Settings, analysis_id: int, reviewer: Reviewer
+) -> None:
     analysis = db.get(Analysis, analysis_id)
     if analysis is None or analysis.status != AnalysisStatus.QUEUED:
         return  # deleted, or another worker already took it
@@ -143,6 +152,9 @@ def _run(db: Session, http: httpx2.Client, settings: Settings, analysis_id: int)
 
     _stage(db, analysis, "saving")
     save_results(db, analysis, result)
+    # The score is saved before the AI step: if Gemini fails or is slow, nothing is lost.
+    _stage(db, analysis, "ai review")
+    run_ai_review(db, analysis, reviewer)
     analysis.status = AnalysisStatus.SUCCEEDED
     analysis.stage = None
     analysis.finished_at = datetime.now(UTC)
