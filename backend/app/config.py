@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,6 +38,42 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.8-flash"
     gemini_timeout_seconds: float = 45.0
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, url: str) -> str:
+        """Neon and Render hand out "postgresql://..." (or "postgres://...") URLs. SQLAlchemy
+        would read those as the psycopg2 driver, which we do not install, so point them at
+        psycopg 3. Query options such as ?sslmode=require are kept."""
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+
+    @model_validator(mode="after")
+    def check_production(self) -> "Settings":
+        """In production, refuse to start with a setting that would break sign-in or leak a
+        session cookie over plain HTTP, and say which one, instead of failing later."""
+        if self.environment != "production":
+            return self
+        problems = []
+        if not self.cookie_secure:
+            problems.append("COOKIE_SECURE must be true")
+        if not self.frontend_url.startswith("https://"):
+            problems.append("FRONTEND_URL must start with https://")
+        if "localhost" in self.database_url:
+            problems.append("DATABASE_URL still points at localhost")
+        for name, value in [
+            ("GITHUB_CLIENT_ID", self.github_client_id),
+            ("GITHUB_CLIENT_SECRET", self.github_client_secret.get_secret_value()),
+            ("GITHUB_APP_SLUG", self.github_app_slug),
+            ("TOKEN_ENCRYPTION_KEY", self.token_encryption_key.get_secret_value()),
+        ]:
+            if not value:
+                problems.append(f"{name} is not set")
+        if problems:
+            raise ValueError("Production settings are incomplete: " + "; ".join(problems))
+        return self
 
     @property
     def oauth_callback_url(self) -> str:

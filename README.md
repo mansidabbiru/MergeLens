@@ -26,3 +26,8 @@ backend/    FastAPI API and the analysis engine (Python)
 frontend/   React + TypeScript + Vite dashboard
 docs/       Architecture notes and diagrams
 ```
+
+## Deployment
+
+Neon (database), Render (API, Docker) and Vercel (website). Step-by-step guide:
+[docs/deploy.md](docs/deploy.md).
