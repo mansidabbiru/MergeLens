@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { AiReview } from '@/components/analysis/AiReview'
 import { AnalysisProgress } from '@/components/analysis/AnalysisProgress'
 import { ChangedFiles } from '@/components/analysis/ChangedFiles'
-import { Dependents } from '@/components/analysis/Dependents'
+import { DependencyGraph } from '@/components/analysis/DependencyGraph'
 import { FactorBreakdown } from '@/components/analysis/FactorBreakdown'
 import { Findings } from '@/components/analysis/Findings'
 import { ScoreCard } from '@/components/analysis/ScoreCard'
@@ -96,7 +96,7 @@ export function PullRequestPage() {
           </div>
           <AiReview analysis={data} />
           <Findings findings={data.findings} warnings={data.scan_warnings} />
-          <Dependents edges={data.dependency_edges} />
+          <DependencyGraph analysis={data} />
           <ChangedFiles files={data.changed_files} />
         </div>
       )}
