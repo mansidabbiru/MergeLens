@@ -207,7 +207,16 @@ describe('PR Analysis page', () => {
     const finding = screen.getByText('eval-exec').closest('article') as HTMLElement
     expect(within(finding).getByText('shop/reports.py:17')).toBeInTheDocument()
     expect(within(finding).getByText(/eval\(expression\)/)).toBeInTheDocument()
-    expect(screen.getByText('shop/admin.py')).toBeInTheDocument()
+    // The graph's file list: click a file to see why it is there.
+    fireEvent.click(screen.getByRole('button', { name: 'shop/admin.py' }))
+    const why = screen.getByRole('region', { name: 'Why this file' })
+    expect(within(why).getByText('Imports shop/reports.py (line 2).')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'shop/reports.py' }))
+    expect(
+      within(screen.getByRole('region', { name: 'Why this file' })).getByText(
+        'error: eval-exec on line 17',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText('No test found')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Analyze again' })).toBeEnabled()
 
