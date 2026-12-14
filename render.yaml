@@ -1,0 +1,40 @@
+# Render Blueprint for the MergeLens API. Render reads this when you click
+# "New > Blueprint" and pick this repository (see docs/deploy.md, step 3).
+# The database is on Neon, not Render, and the frontend is on Vercel.
+services:
+  - type: web
+    name: mergelens-api # becomes https://mergelens-api.onrender.com if the name is free
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile.prod
+    dockerContext: .
+    plan: free # 0.1 CPU, 512 MB RAM; sleeps after 15 minutes without traffic
+    region: singapore # can't be changed later; matches Neon's "AWS Asia Pacific (Singapore)" (aws-ap-southeast-1)
+    healthCheckPath: /api/health
+    # Deploy only when you say so, never on its own after a push. Change to "checksPass"
+    # later to deploy automatically once CI is green on main.
+    autoDeployTrigger: "off"
+    envVars:
+      # Plain settings: safe to keep in git.
+      - key: ENVIRONMENT
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      # sync: false means Render asks you for the value once, on the Blueprint page,
+      # and it never appears in this file. docs/deploy.md says where each one comes from.
+      - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

@@ -100,6 +100,7 @@ def run_semgrep(
         "--metrics=off",
         "--disable-version-check",
         "--no-git-ignore",  # snapshots have no .git; scan exactly what we pass
+        "--jobs=1",  # one worker: the free Render instance has 0.1 CPU and 512 MB RAM
         f"--timeout={RULE_TIMEOUT_SECONDS}",
         f"--max-target-bytes={MAX_FILE_BYTES}",
         "--",

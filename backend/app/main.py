@@ -1,10 +1,10 @@
 """FastAPI entry point. Every route is mounted under /api."""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
@@ -48,6 +48,16 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def no_store(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Every answer is about one signed-in user. In production Vercel sits in front of
+        # the API and may cache what it forwards, so tell it (and browsers) never to.
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     register_error_handlers(app)
     app.include_router(health.router, prefix="/api")

@@ -1,0 +1,39 @@
+# Production image for the MergeLens API (Render). The dev image is ./Dockerfile.
+# Build locally with:  docker build -f Dockerfile.prod -t mergelens-api .
+FROM python:3.12-slim
+
+# SEMGREP_*: never phone home (no metrics, no version check).
+# PORT: Render sets it (10000 by default); this is the fallback for a plain docker run.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    SEMGREP_SEND_METRICS=off \
+    SEMGREP_ENABLE_VERSION_CHECK=0 \
+    PORT=10000 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+# Dependencies first, so this layer is cached until pyproject.toml changes. Only the
+# runtime dependencies from pyproject.toml are installed: no dev tools. The app itself runs
+# from /app (PYTHONPATH), so its data files such as the Semgrep rules sit beside the code.
+COPY pyproject.toml ./
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/requirements.txt \
+    && pip install -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
+
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+
+# Run as an unprivileged user. Semgrep writes its settings under $HOME, so give it one.
+RUN useradd --create-home --uid 10001 mergelens
+USER mergelens
+
+EXPOSE 10000
+
+# Bring the database schema up to date, then serve. Render's free plan has no pre-deploy
+# step, so migrations run here; Alembic skips the ones already applied.
+# --proxy-headers: trust Render's X-Forwarded-* so the API knows requests came over HTTPS.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --proxy-headers --forwarded-allow-ips='*' --workers 1"]
